@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { zfd } from 'zod-form-data';
 
 import { ZEnvelopeExpirationPeriod } from '@documenso/lib/constants/envelope-expiration';
+import { ZEnvelopeReminderSettings } from '@documenso/lib/constants/envelope-reminder';
 import { ZDocumentSchema } from '@documenso/lib/types/document';
 import {
   ZDocumentAccessAuthTypesSchema,
@@ -83,6 +84,8 @@ export const ZTemplateMetaUpsertSchema = z.object({
   drawSignatureEnabled: ZDocumentMetaDrawSignatureEnabledSchema.optional(),
   signingOrder: z.nativeEnum(DocumentSigningOrder).optional(),
   allowDictateNextSigner: z.boolean().optional(),
+  envelopeExpirationPeriod: ZEnvelopeExpirationPeriod.nullish(),
+  reminderSettings: ZEnvelopeReminderSettings.nullish(),
 });
 
 export const ZCreateDocumentFromDirectTemplateRequestSchema = z.object({
@@ -164,6 +167,7 @@ export const ZCreateDocumentFromTemplateRequestSchema = z.object({
       drawSignatureEnabled: ZDocumentMetaDrawSignatureEnabledSchema.optional(),
       allowDictateNextSigner: z.boolean().optional(),
       envelopeExpirationPeriod: ZEnvelopeExpirationPeriod.nullish(),
+      reminderSettings: ZEnvelopeReminderSettings.nullish(),
     })
     .describe('Override values from the template for the created document.')
     .optional(),
