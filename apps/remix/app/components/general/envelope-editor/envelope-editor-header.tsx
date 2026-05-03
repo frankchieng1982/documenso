@@ -230,6 +230,7 @@ export default function EnvelopeEditorHeader() {
                 templateSigningOrder={envelope.documentMeta?.signingOrder}
                 recipients={envelope.recipients}
                 documentRootPath={relativePath.documentRootPath}
+                templateDocumentMeta={envelope.documentMeta}
                 trigger={
                   <Button size="sm">
                     <Trans>Use Template</Trans>
