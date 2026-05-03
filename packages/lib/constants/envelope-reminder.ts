@@ -32,10 +32,9 @@ export const DEFAULT_ENVELOPE_REMINDER_SETTINGS: TEnvelopeReminderSettings = {
 };
 
 /**
- * Hard upper bound on the window in which automated reminders may be sent,
- * measured from the moment the signing request was first sent to the
- * recipient. Prevents runaway reminder chains for recipients with no
- * expiration set who never sign.
+ * Hard upper bound on the window in which automated reminders may be sent.
+ * This is now measured from the expiration date, not the sent date.
+ * Prevents runaway reminder chains for recipients with no expiration set.
  */
 export const MAX_REMINDER_WINDOW_DAYS = 30;
 
@@ -51,37 +50,44 @@ export const getEnvelopeReminderDuration = (period: TEnvelopeReminderDurationPer
 };
 
 /**
- * Resolve the next reminder timestamp from the config and the last reminder sent time.
+ * Resolve the next reminder timestamp from the config and key dates.
  *
- * - `null` config means reminders are disabled (inherit = no override, resolved as disabled).
+ * REMINDER SEMANTICS (changed from sentAt-based to expiresAt-based):
+ * - `sendAfter`: Now means "N days/weeks/months BEFORE expiration", not "AFTER sentAt"
+ * - `repeatEvery`: Still means "repeat every N days/weeks/months" between reminders
+ *
+ * For example:
+ * - If expiresAt is 2026-06-30 and sendAfter is 5 days, first reminder is 2026-06-25
+ * - If repeatEvery is 2 days, next reminder is 2026-06-27, etc.
+ *
+ * - `null` config means reminders are disabled.
  * - `{ sendAfter: { disabled: true }, ... }` means never send the first reminder.
  * - `{ repeatEvery: { disabled: true }, ... }` means don't repeat after the first reminder.
  *
- * A hard cap of `MAX_REMINDER_WINDOW_DAYS` days from `sentAt` is enforced —
- * any computed reminder beyond that point returns null so reminders stop.
- *
- * `sentAt` is when the signing request was sent to this specific recipient.
+ * `expiresAt` is when the signing request expires for this recipient.
+ * `lastReminderSentAt` is when the last reminder was sent (null means no reminders sent yet).
  *
  * Returns the next Date the reminder should be sent, or null if no reminder should be sent.
  */
 export const resolveNextReminderAt = (options: {
   config: TEnvelopeReminderSettings | null;
-  sentAt: Date;
+  expiresAt: Date | null;
   lastReminderSentAt: Date | null;
 }): Date | null => {
-  const { config, sentAt, lastReminderSentAt } = options;
+  const { config, expiresAt, lastReminderSentAt } = options;
 
   if (!config) {
     return null;
   }
 
-  const maxReminderAt = new Date(
-    sentAt.getTime() + Duration.fromObject({ days: MAX_REMINDER_WINDOW_DAYS }).toMillis(),
-  );
+  // If there's no expiration date, we can't calculate "before expiration" reminders
+  if (!expiresAt) {
+    return null;
+  }
 
   let candidate: Date;
 
-  // If we haven't sent the first reminder yet, use sendAfter.
+  // If we haven't sent the first reminder yet, use sendAfter (now meaning "before expiration").
   if (!lastReminderSentAt) {
     if ('disabled' in config.sendAfter) {
       return null;
@@ -89,7 +95,13 @@ export const resolveNextReminderAt = (options: {
 
     const delay = getEnvelopeReminderDuration(config.sendAfter);
 
-    candidate = new Date(sentAt.getTime() + delay.toMillis());
+    // First reminder = expiresAt - sendAfter (e.g., 5 days before expiration)
+    candidate = new Date(expiresAt.getTime() - delay.toMillis());
+
+    // If the candidate is in the past (e.g., expiration is sooner than sendAfter), skip
+    if (candidate.getTime() <= Date.now()) {
+      return null;
+    }
   } else {
     // For subsequent reminders, use repeatEvery.
     if ('disabled' in config.repeatEvery) {
@@ -98,10 +110,26 @@ export const resolveNextReminderAt = (options: {
 
     const interval = getEnvelopeReminderDuration(config.repeatEvery);
 
+    // Next reminder = lastReminderSentAt + repeatEvery
     candidate = new Date(lastReminderSentAt.getTime() + interval.toMillis());
+
+    // Don't send reminders after the expiration date
+    if (candidate.getTime() >= expiresAt.getTime()) {
+      return null;
+    }
+
+    // Don't send reminders too far into the past
+    if (candidate.getTime() <= Date.now()) {
+      return null;
+    }
   }
 
-  // Stop if the candidate is past the hard cap measured from sentAt.
+  // Also apply a hard cap to prevent very far future reminders
+  // We use expiresAt + MAX_REMINDER_WINDOW_DAYS as an upper bound
+  const maxReminderAt = new Date(
+    expiresAt.getTime() + Duration.fromObject({ days: MAX_REMINDER_WINDOW_DAYS }).toMillis(),
+  );
+
   if (candidate.getTime() > maxReminderAt.getTime()) {
     return null;
   }

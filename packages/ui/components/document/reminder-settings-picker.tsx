@@ -152,7 +152,7 @@ export const ReminderSettingsPicker = ({
         <div className="flex flex-col gap-4">
           <div className="flex flex-col gap-2">
             <Label className="text-sm text-muted-foreground">
-              <Trans>Send first reminder after</Trans>
+              <Trans>Send first reminder before expiration</Trans>
             </Label>
 
             <div className="flex flex-row gap-2">

@@ -214,12 +214,11 @@ export const run = async ({
   });
 
   // Compute the next reminder time (repeat interval).
-  if (recipient.sentAt) {
-    await updateRecipientNextReminder({
-      recipientId: recipient.id,
-      envelopeId: envelope.id,
-      sentAt: recipient.sentAt,
-      lastReminderSentAt: now,
-    });
-  }
+  // Reminders are now calculated based on expiration date (expiresAt), not sent date.
+  await updateRecipientNextReminder({
+    recipientId: recipient.id,
+    envelopeId: envelope.id,
+    expiresAt: recipient.expiresAt,
+    lastReminderSentAt: now,
+  });
 };

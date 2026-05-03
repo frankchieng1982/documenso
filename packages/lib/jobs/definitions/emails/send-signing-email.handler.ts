@@ -77,6 +77,14 @@ export const run = async ({
       where: {
         id: recipientId,
       },
+      select: {
+        id: true,
+        email: true,
+        name: true,
+        role: true,
+        token: true,
+        expiresAt: true,
+      },
     }),
   ]);
 
@@ -222,10 +230,11 @@ export const run = async ({
   });
 
   // Compute the first reminder time based on the envelope's effective settings.
+  // Reminders are now calculated based on expiration date (expiresAt), not sent date.
   await updateRecipientNextReminder({
     recipientId: recipient.id,
     envelopeId: envelope.id,
-    sentAt,
+    expiresAt: recipient.expiresAt,
     lastReminderSentAt: null,
   });
 
