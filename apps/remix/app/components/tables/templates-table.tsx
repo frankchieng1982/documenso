@@ -230,6 +230,7 @@ export const TemplatesTable = ({
                 documentDistributionMethod={row.original.templateMeta?.distributionMethod}
                 recipients={row.original.recipients}
                 documentRootPath={documentRootPath}
+                templateDocumentMeta={row.original.templateMeta}
               />
 
               <TemplatesTableActionDropdown

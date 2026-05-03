@@ -277,6 +277,7 @@ export default function TemplatePage({ params }: Route.ComponentProps) {
                   templateSigningOrder={envelope.documentMeta?.signingOrder}
                   recipients={envelope.recipients}
                   documentRootPath={documentRootPath}
+                  templateDocumentMeta={envelope.documentMeta}
                   trigger={
                     <Button className="w-full">
                       <Trans>Use</Trans>
