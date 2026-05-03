@@ -19,6 +19,9 @@ import {
  * - Sending the signing email (sentAt is set)
  * - Sending a reminder (lastReminderSentAt is updated)
  *
+ * Reminders are now calculated based on the expiration date (expiresAt),
+ * not the sent date. The `sendAfter` field means "N days before expiration".
+ *
  * If `reminderSettings` is provided it's used directly, avoiding a query.
  * Otherwise it's read from the envelope's documentMeta (already resolved
  * from the org/team cascade at envelope creation time).
@@ -26,11 +29,11 @@ import {
 export const updateRecipientNextReminder = async (options: {
   recipientId: number;
   envelopeId: string;
-  sentAt: Date;
+  expiresAt: Date | null;
   lastReminderSentAt: Date | null;
   reminderSettings?: ReturnType<typeof ZEnvelopeReminderSettings.parse> | null;
 }) => {
-  const { recipientId, envelopeId, sentAt, lastReminderSentAt } = options;
+  const { recipientId, envelopeId, expiresAt, lastReminderSentAt } = options;
 
   let settings = options.reminderSettings;
 
@@ -47,7 +50,7 @@ export const updateRecipientNextReminder = async (options: {
 
   const nextReminderAt = resolveNextReminderAt({
     config: settings,
-    sentAt,
+    expiresAt,
     lastReminderSentAt,
   });
 
@@ -60,6 +63,9 @@ export const updateRecipientNextReminder = async (options: {
 /**
  * Recompute `nextReminderAt` for all active (unsigned, sent) recipients
  * of a given envelope. Call when document-level reminder settings change.
+ *
+ * Reminders are now calculated based on the expiration date (expiresAt),
+ * not the sent date.
  */
 export const recomputeNextReminderForEnvelope = async (envelopeId: string) => {
   const envelope = await prisma.envelope.findFirst({
@@ -92,18 +98,14 @@ export const recomputeNextReminderForEnvelope = async (envelopeId: string) => {
       // Don't reschedule reminders for recipients whose deadline has passed.
       OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
     },
-    select: { id: true, sentAt: true, lastReminderSentAt: true },
+    select: { id: true, expiresAt: true, lastReminderSentAt: true },
   });
 
   await Promise.all(
     recipients.map(async (recipient) => {
-      if (!recipient.sentAt) {
-        return;
-      }
-
       const nextReminderAt = resolveNextReminderAt({
         config: settings,
-        sentAt: recipient.sentAt,
+        expiresAt: recipient.expiresAt,
         lastReminderSentAt: recipient.lastReminderSentAt,
       });
 

@@ -33,6 +33,8 @@ import {
   DocumentGlobalAuthActionTooltip,
 } from '@documenso/ui/components/document/document-global-auth-action-select';
 import { DocumentSendEmailMessageHelper } from '@documenso/ui/components/document/document-send-email-message-helper';
+import { ExpirationPeriodPicker } from '@documenso/ui/components/document/expiration-period-picker';
+import { ReminderSettingsPicker } from '@documenso/ui/components/document/reminder-settings-picker';
 import {
   DocumentVisibilitySelect,
   DocumentVisibilityTooltip,
@@ -133,6 +135,8 @@ export const AddTemplateSettingsFormPartial = ({
         emailReplyTo: template.templateMeta?.emailReplyTo ?? undefined,
         emailSettings: ZDocumentEmailSettingsSchema.parse(template?.templateMeta?.emailSettings),
         signatureTypes: extractTeamSignatureSettings(template?.templateMeta),
+        envelopeExpirationPeriod: template.templateMeta?.envelopeExpirationPeriod ?? null,
+        reminderSettings: template.templateMeta?.reminderSettings ?? null,
       },
     },
   });
@@ -761,6 +765,79 @@ export const AddTemplateSettingsFormPartial = ({
                               {...field}
                               maxLength={255}
                               onBlur={handleAutoSave}
+                            />
+                          </FormControl>
+
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+
+                    <FormField
+                      control={form.control}
+                      name="meta.envelopeExpirationPeriod"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel className="flex flex-row items-center">
+                            <Trans>Expiration</Trans>
+                            <Tooltip>
+                              <TooltipTrigger>
+                                <InfoIcon className="mx-2 h-4 w-4" />
+                              </TooltipTrigger>
+
+                              <TooltipContent className="max-w-xs text-muted-foreground">
+                                <Trans>
+                                  How long recipients have to complete this document after it is
+                                  sent. Uses the team default when set to inherit.
+                                </Trans>
+                              </TooltipContent>
+                            </Tooltip>
+                          </FormLabel>
+
+                          <FormControl>
+                            <ExpirationPeriodPicker
+                              value={field.value}
+                              onChange={(value) => {
+                                field.onChange(value);
+                                void handleAutoSave();
+                              }}
+                            />
+                          </FormControl>
+
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+
+                    <FormField
+                      control={form.control}
+                      name="meta.reminderSettings"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel className="flex flex-row items-center">
+                            <Trans>Signing Reminders</Trans>
+                            <Tooltip>
+                              <TooltipTrigger>
+                                <InfoIcon className="mx-2 h-4 w-4" />
+                              </TooltipTrigger>
+
+                              <TooltipContent className="max-w-xs text-muted-foreground">
+                                <Trans>
+                                  Configure when and how often reminder emails are sent to
+                                  recipients who have not yet completed signing. Uses the team
+                                  default when set to inherit.
+                                </Trans>
+                              </TooltipContent>
+                            </Tooltip>
+                          </FormLabel>
+
+                          <FormControl>
+                            <ReminderSettingsPicker
+                              value={field.value}
+                              onChange={(value) => {
+                                field.onChange(value);
+                                void handleAutoSave();
+                              }}
                             />
                           </FormControl>
 

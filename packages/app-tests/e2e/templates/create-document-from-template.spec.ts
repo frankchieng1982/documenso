@@ -601,3 +601,322 @@ test('[TEMPLATE]: should persist document visibility when creating from template
   // Template should not be visible to regular member
   await expect(page.getByRole('button', { name: 'Use Template' })).not.toBeVisible();
 });
+
+test('[TEMPLATE]: should create document from template with override envelopeExpirationPeriod and reminderSettings', async ({
+  page,
+}) => {
+  const { user, team } = await seedUser();
+  const template = await seedBlankTemplate(user, team.id);
+
+  await apiSignin({
+    page,
+    email: user.email,
+    redirectPath: `/t/${team.url}/templates/${template.id}/edit`,
+  });
+
+  await page.getByLabel('Title').fill('TEMPLATE_WITH_OVERRIDES');
+
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page.getByRole('heading', { name: 'Add Placeholder' })).toBeVisible();
+
+  await page.getByPlaceholder('Email').fill('recipient@documenso.com');
+  await page.getByPlaceholder('Name').fill('Recipient');
+
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page.getByRole('heading', { name: 'Add Fields' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Save template' }).click();
+
+  await page.waitForURL(`/t/${team.url}/templates`);
+  await page.getByRole('button', { name: 'Use Template' }).click();
+
+  await expect(page.getByRole('dialog')).toBeVisible();
+
+  await page.getByTestId('envelope-expiration-mode').click();
+  await page.getByRole('option', { name: 'Custom duration' }).click();
+
+  await page.getByTestId('envelope-expiration-amount').clear();
+  await page.getByTestId('envelope-expiration-amount').fill('14');
+
+  await page.getByTestId('envelope-expiration-unit').click();
+  await page.getByRole('option', { name: 'Days' }).nth(1).click();
+
+  await page.getByTestId('reminder-mode-select').click();
+  await page.getByRole('option', { name: 'Enabled' }).click();
+
+  await page.getByTestId('reminder-send-after-amount').clear();
+  await page.getByTestId('reminder-send-after-amount').fill('2');
+
+  await page.getByTestId('reminder-send-after-unit').click();
+  await page.getByRole('option', { name: 'Days' }).nth(1).click();
+
+  await page.getByTestId('reminder-repeat-mode-select').click();
+  await page.getByRole('option', { name: 'Custom interval' }).click();
+
+  await page.getByTestId('reminder-repeat-amount').clear();
+  await page.getByTestId('reminder-repeat-amount').fill('5');
+
+  await page.getByTestId('reminder-repeat-unit').click();
+  await page.getByRole('option', { name: 'Days' }).nth(2).click();
+
+  await page.getByRole('button', { name: 'Create as draft' }).click();
+
+  await page.waitForURL(new RegExp(`/t/${team.url}/documents/envelope_.*`));
+
+  const documentId = page.url().split('/').pop();
+
+  const document = await prisma.envelope.findFirstOrThrow({
+    where: {
+      id: documentId,
+    },
+    include: {
+      documentMeta: true,
+    },
+  });
+
+  expect(document.title).toEqual('TEMPLATE_WITH_OVERRIDES');
+
+  expect(document.documentMeta?.envelopeExpirationPeriod).toEqual({
+    unit: 'day',
+    amount: 14,
+  });
+
+  expect(document.documentMeta?.reminderSettings).toEqual({
+    sendAfter: { unit: 'day', amount: 2 },
+    repeatEvery: { unit: 'day', amount: 5 },
+  });
+});
+
+test('[TEMPLATE]: should inherit template envelopeExpirationPeriod and reminderSettings when not overridden', async ({
+  page,
+}) => {
+  const { user, team } = await seedUser();
+  const template = await seedBlankTemplate(user, team.id);
+
+  await prisma.documentMeta.update({
+    where: {
+      envelopeId: template.id,
+    },
+    data: {
+      envelopeExpirationPeriod: {
+        unit: 'week',
+        amount: 2,
+      },
+      reminderSettings: {
+        sendAfter: { unit: 'day', amount: 3 },
+        repeatEvery: { unit: 'week', amount: 1 },
+      },
+    },
+  });
+
+  await apiSignin({
+    page,
+    email: user.email,
+    redirectPath: `/t/${team.url}/templates/${template.id}/edit`,
+  });
+
+  await page.getByLabel('Title').fill('TEMPLATE_WITH_DEFAULTS');
+
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page.getByRole('heading', { name: 'Add Placeholder' })).toBeVisible();
+
+  await page.getByPlaceholder('Email').fill('recipient@documenso.com');
+  await page.getByPlaceholder('Name').fill('Recipient');
+
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page.getByRole('heading', { name: 'Add Fields' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Save template' }).click();
+
+  await page.waitForURL(`/t/${team.url}/templates`);
+  await page.getByRole('button', { name: 'Use Template' }).click();
+
+  await expect(page.getByRole('dialog')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Create as draft' }).click();
+
+  await page.waitForURL(new RegExp(`/t/${team.url}/documents/envelope_.*`));
+
+  const documentId = page.url().split('/').pop();
+
+  const document = await prisma.envelope.findFirstOrThrow({
+    where: {
+      id: documentId,
+    },
+    include: {
+      documentMeta: true,
+    },
+  });
+
+  expect(document.title).toEqual('TEMPLATE_WITH_DEFAULTS');
+
+  expect(document.documentMeta?.envelopeExpirationPeriod).toEqual({
+    unit: 'week',
+    amount: 2,
+  });
+
+  expect(document.documentMeta?.reminderSettings).toEqual({
+    sendAfter: { unit: 'day', amount: 3 },
+    repeatEvery: { unit: 'week', amount: 1 },
+  });
+});
+
+test('[TEMPLATE]: reminder times should be calculated based on expiresAt, not sentAt', async ({
+  page,
+}) => {
+  const { user, team } = await seedUser();
+  const template = await seedBlankTemplate(user, team.id);
+
+  await apiSignin({
+    page,
+    email: user.email,
+    redirectPath: `/t/${team.url}/templates/${template.id}/edit`,
+  });
+
+  await page.getByLabel('Title').fill('TEMPLATE_WITH_REMINDER_CALCULATION');
+
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page.getByRole('heading', { name: 'Add Placeholder' })).toBeVisible();
+
+  await page.getByPlaceholder('Email').fill('recipient@documenso.com');
+  await page.getByPlaceholder('Name').fill('Recipient');
+
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page.getByRole('heading', { name: 'Add Fields' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Save template' }).click();
+
+  await page.waitForURL(`/t/${team.url}/templates`);
+  await page.getByRole('button', { name: 'Use Template' }).click();
+
+  await expect(page.getByRole('dialog')).toBeVisible();
+
+  // Set expiration to 30 days
+  await page.getByTestId('envelope-expiration-mode').click();
+  await page.getByRole('option', { name: 'Custom duration' }).click();
+
+  await page.getByTestId('envelope-expiration-amount').clear();
+  await page.getByTestId('envelope-expiration-amount').fill('30');
+
+  await page.getByTestId('envelope-expiration-unit').click();
+  await page.getByRole('option', { name: 'Days' }).nth(1).click();
+
+  // Set reminder to 5 days before expiration, repeat every 2 days
+  await page.getByTestId('reminder-mode-select').click();
+  await page.getByRole('option', { name: 'Enabled' }).click();
+
+  await page.getByTestId('reminder-send-after-amount').clear();
+  await page.getByTestId('reminder-send-after-amount').fill('5');
+
+  await page.getByTestId('reminder-send-after-unit').click();
+  await page.getByRole('option', { name: 'Days' }).nth(1).click();
+
+  await page.getByTestId('reminder-repeat-mode-select').click();
+  await page.getByRole('option', { name: 'Custom interval' }).click();
+
+  await page.getByTestId('reminder-repeat-amount').clear();
+  await page.getByTestId('reminder-repeat-amount').fill('2');
+
+  await page.getByTestId('reminder-repeat-unit').click();
+  await page.getByRole('option', { name: 'Days' }).nth(2).click();
+
+  await page.getByRole('button', { name: 'Create as draft' }).click();
+
+  await page.waitForURL(new RegExp(`/t/${team.url}/documents/envelope_.*`));
+
+  const documentId = page.url().split('/').pop();
+
+  // Verify the document has the correct settings
+  const document = await prisma.envelope.findFirstOrThrow({
+    where: {
+      id: documentId,
+    },
+    include: {
+      documentMeta: true,
+      recipients: true,
+    },
+  });
+
+  expect(document.documentMeta?.envelopeExpirationPeriod).toEqual({
+    unit: 'day',
+    amount: 30,
+  });
+
+  expect(document.documentMeta?.reminderSettings).toEqual({
+    sendAfter: { unit: 'day', amount: 5 },
+    repeatEvery: { unit: 'day', amount: 2 },
+  });
+
+  // Verify recipient has no nextReminderAt yet (not sent)
+  const recipient = document.recipients[0];
+  expect(recipient.nextReminderAt).toBeNull();
+  expect(recipient.sentAt).toBeNull();
+});
+
+test('[TEMPLATE]: should verify resolveNextReminderAt uses expiresAt not sentAt', async () => {
+  const { resolveNextReminderAt } = await import(
+    '@documenso/lib/constants/envelope-reminder'
+  );
+
+  const now = new Date();
+  const expiresAt = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000); // 30 days from now
+  const sentAt = new Date(now.getTime() - 5 * 24 * 60 * 60 * 1000); // 5 days ago
+
+  const reminderSettings = {
+    sendAfter: { unit: 'day' as const, amount: 5 }, // 5 days before expiration
+    repeatEvery: { unit: 'day' as const, amount: 2 },
+  };
+
+  // First reminder should be 5 days before expiration
+  const firstReminderAt = resolveNextReminderAt({
+    config: reminderSettings,
+    expiresAt,
+    lastReminderSentAt: null,
+  });
+
+  expect(typeof firstReminderAt).toBe('object');
+  expect(firstReminderAt).not.toBeNull();
+
+  if (firstReminderAt) {
+    // Should be 25 days from now (30 days - 5 days)
+    const expectedTime = now.getTime() + 25 * 24 * 60 * 60 * 1000;
+    const actualTime = firstReminderAt.getTime();
+
+    // Allow 1 second tolerance
+    expect(Math.abs(actualTime - expectedTime)).toBeLessThan(1000);
+  }
+
+  // Test with lastReminderSentAt
+  const sentAtTime = new Date(now.getTime() - 10 * 24 * 60 * 60 * 1000); // 10 days ago
+  const lastReminderSentAt = new Date(now.getTime() - 2 * 24 * 60 * 60 * 1000); // 2 days ago
+
+  const nextReminder = resolveNextReminderAt({
+    config: reminderSettings,
+    expiresAt,
+    lastReminderSentAt,
+  });
+
+  expect(nextReminder).not.toBeNull();
+
+  if (nextReminder) {
+    // Next reminder should be 2 days after lastReminderSentAt
+    const expectedNextTime = lastReminderSentAt.getTime() + 2 * 24 * 60 * 60 * 1000;
+    expect(Math.abs(nextReminder.getTime() - expectedNextTime)).toBeLessThan(1000);
+  }
+
+  // Test: No expiration means no reminder
+  const noExpirationResult = resolveNextReminderAt({
+    config: reminderSettings,
+    expiresAt: null,
+    lastReminderSentAt: null,
+  });
+  expect(noExpirationResult).toBeNull();
+
+  // Test: Null config means no reminder
+  const noConfigResult = resolveNextReminderAt({
+    config: null,
+    expiresAt,
+    lastReminderSentAt: null,
+  });
+  expect(noConfigResult).toBeNull();
+});

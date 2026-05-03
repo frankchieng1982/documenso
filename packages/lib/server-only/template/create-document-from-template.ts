@@ -18,6 +18,7 @@ import { prisma } from '@documenso/prisma';
 
 import { DEFAULT_DOCUMENT_DATE_FORMAT } from '../../constants/date-formats';
 import type { TEnvelopeExpirationPeriod } from '../../constants/envelope-expiration';
+import type { TEnvelopeReminderSettings } from '../../constants/envelope-reminder';
 import type { SupportedLanguageCodes } from '../../constants/i18n';
 import { AppError, AppErrorCode } from '../../errors/app-error';
 import { ZDefaultRecipientsSchema } from '../../types/default-recipients';
@@ -122,6 +123,7 @@ export type CreateDocumentFromTemplateOptions = {
     uploadSignatureEnabled?: boolean;
     drawSignatureEnabled?: boolean;
     envelopeExpirationPeriod?: TEnvelopeExpirationPeriod | null;
+    reminderSettings?: TEnvelopeReminderSettings | null;
   };
 
   formValues?: TDocumentFormValues;
@@ -540,6 +542,8 @@ export const createDocumentFromTemplate = async ({
         override?.allowDictateNextSigner ?? template.documentMeta?.allowDictateNextSigner,
       envelopeExpirationPeriod:
         override?.envelopeExpirationPeriod ?? template.documentMeta?.envelopeExpirationPeriod,
+      reminderSettings:
+        override?.reminderSettings ?? template.documentMeta?.reminderSettings,
     }),
   });
 

@@ -12,10 +12,13 @@ import { match } from 'ts-pattern';
 import * as z from 'zod';
 
 import { APP_DOCUMENT_UPLOAD_SIZE_LIMIT } from '@documenso/lib/constants/app';
+import { ZEnvelopeExpirationPeriod } from '@documenso/lib/constants/envelope-expiration';
+import { ZEnvelopeReminderSettings } from '@documenso/lib/constants/envelope-reminder';
 import {
   TEMPLATE_RECIPIENT_EMAIL_PLACEHOLDER_REGEX,
   TEMPLATE_RECIPIENT_NAME_PLACEHOLDER_REGEX,
 } from '@documenso/lib/constants/template';
+import type { TDocumentMetaCreate } from '@documenso/lib/types/document-meta';
 import {
   DO_NOT_INVALIDATE_QUERY_ON_MUTATION,
   SKIP_QUERY_BATCH_META,
@@ -24,6 +27,8 @@ import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
 import { type TRecipientLite, ZRecipientEmailSchema } from '@documenso/lib/types/recipient';
 import { putPdfFile } from '@documenso/lib/universal/upload/put-file';
 import { trpc } from '@documenso/trpc/react';
+import { ExpirationPeriodPicker } from '@documenso/ui/components/document/expiration-period-picker';
+import { ReminderSettingsPicker } from '@documenso/ui/components/document/reminder-settings-picker';
 import { cn } from '@documenso/ui/lib/utils';
 import { Button } from '@documenso/ui/primitives/button';
 import { Checkbox } from '@documenso/ui/primitives/checkbox';
@@ -70,6 +75,8 @@ const ZAddRecipientsForNewDocumentSchema = z.object({
       signingOrder: z.number().optional(),
     }),
   ),
+  envelopeExpirationPeriod: ZEnvelopeExpirationPeriod.nullish(),
+  reminderSettings: ZEnvelopeReminderSettings.nullish(),
 });
 
 type TAddRecipientsForNewDocumentSchema = z.infer<typeof ZAddRecipientsForNewDocumentSchema>;
@@ -82,6 +89,7 @@ export type TemplateUseDialogProps = {
   documentDistributionMethod?: DocumentDistributionMethod;
   documentRootPath: string;
   trigger?: React.ReactNode;
+  templateDocumentMeta?: TDocumentMetaCreate | null;
 };
 
 export function TemplateUseDialog({
@@ -92,6 +100,7 @@ export function TemplateUseDialog({
   templateId,
   templateSigningOrder,
   trigger,
+  templateDocumentMeta,
 }: TemplateUseDialogProps) {
   const { toast } = useToast();
   const { _ } = useLingui();
@@ -141,6 +150,8 @@ export function TemplateUseDialog({
             signingOrder: recipient.signingOrder ?? undefined,
           };
         }),
+      envelopeExpirationPeriod: templateDocumentMeta?.envelopeExpirationPeriod ?? null,
+      reminderSettings: templateDocumentMeta?.reminderSettings ?? null,
     };
   };
 
@@ -175,11 +186,35 @@ export function TemplateUseDialog({
         }),
       );
 
+      const hasExpirationOverride =
+        data.envelopeExpirationPeriod !== undefined &&
+        data.envelopeExpirationPeriod !==
+          (templateDocumentMeta?.envelopeExpirationPeriod ?? null);
+
+      const hasReminderOverride =
+        data.reminderSettings !== undefined &&
+        JSON.stringify(data.reminderSettings) !==
+          JSON.stringify(templateDocumentMeta?.reminderSettings ?? null);
+
+      const override: {
+        envelopeExpirationPeriod?: typeof data.envelopeExpirationPeriod;
+        reminderSettings?: typeof data.reminderSettings;
+      } = {};
+
+      if (hasExpirationOverride) {
+        override.envelopeExpirationPeriod = data.envelopeExpirationPeriod;
+      }
+
+      if (hasReminderOverride) {
+        override.reminderSettings = data.reminderSettings;
+      }
+
       const { envelopeId } = await createDocumentFromTemplate({
         templateId,
         recipients: data.recipients,
         distributeDocument: data.distributeDocument,
         customDocumentData,
+        override: Object.keys(override).length > 0 ? override : undefined,
       });
 
       toast({
@@ -607,6 +642,77 @@ export function TemplateUseDialog({
                     )}
                   </div>
                 )}
+
+                <FormField
+                  control={form.control}
+                  name="envelopeExpirationPeriod"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel className="flex flex-row items-center">
+                        <Trans>Expiration</Trans>
+                        <Tooltip>
+                          <TooltipTrigger type="button">
+                            <InfoIcon className="mx-1 h-4 w-4" />
+                          </TooltipTrigger>
+
+                          <TooltipContent className="z-[99999] max-w-md space-y-2 p-4 text-muted-foreground">
+                            <p>
+                              <Trans>
+                                How long recipients have to complete this document after it is sent.
+                                Uses the template default when set to inherit.
+                              </Trans>
+                            </p>
+                          </TooltipContent>
+                        </Tooltip>
+                      </FormLabel>
+
+                      <FormControl>
+                        <ExpirationPeriodPicker
+                          value={field.value}
+                          onChange={field.onChange}
+                        />
+                      </FormControl>
+
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
+                  name="reminderSettings"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel className="flex flex-row items-center">
+                        <Trans>Signing Reminders</Trans>
+                        <Tooltip>
+                          <TooltipTrigger type="button">
+                            <InfoIcon className="mx-1 h-4 w-4" />
+                          </TooltipTrigger>
+
+                          <TooltipContent className="z-[99999] max-w-md space-y-2 p-4 text-muted-foreground">
+                            <p>
+                              <Trans>
+                                Configure when and how often reminder emails are sent to recipients
+                                who have not yet completed signing. Uses the template default when
+                                set to inherit.
+                              </Trans>
+                            </p>
+                          </TooltipContent>
+                        </Tooltip>
+                      </FormLabel>
+
+                      <FormControl>
+                        <ReminderSettingsPicker
+                          value={field.value}
+                          onChange={field.onChange}
+                        />
+                      </FormControl>
+
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
               </div>
 
               <DialogFooter className="mt-4">
